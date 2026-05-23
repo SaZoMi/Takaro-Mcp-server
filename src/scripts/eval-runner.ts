@@ -21,7 +21,7 @@ import { buildOrchestratorPrompt } from './orchestrator-prompt.js';
 const PORT = parseInt(process.env['PORT'] ?? '3000', 10);
 const MCP_URL = `http://localhost:${PORT}/mcp`;
 const DATASET_NAME = 'takaro-module-eval';
-const MAX_TURNS = parseInt(process.env['EVAL_MAX_TURNS'] ?? '60', 10);
+const MAX_TURNS = parseInt(process.env['EVAL_MAX_TURNS'] ?? '80', 10);
 
 const ALL_MODELS = [
   'claude-opus-4-7',
@@ -81,7 +81,7 @@ function buildSystemPrompt(model: string, promptName: string, moduleName: string
 // ─── LOC from disk (for subagent runs where write_module_file is not in parent stream) ───
 
 async function countLinesFromDisk(moduleName: string): Promise<number> {
-  const modulesRoot = (process.env['MODULES_ROOT'] ?? 'D:/BachMCP/sazomi/ai-module-writer/modules')
+  const modulesRoot = (process.env['MODULES_ROOT'] ?? 'D:/BachMCP/ai-module-writer/modules')
     .replace(/\\/g, '/');
   const srcDir = path.join(modulesRoot, moduleName, 'src');
   let total = 0;

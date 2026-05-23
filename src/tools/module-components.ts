@@ -108,18 +108,22 @@ export function registerModuleComponentTools(server: McpServer): void {
 
   server.tool(
     'manage_roles',
-    'Manage Takaro roles and permissions. Actions: list, get (by ID), create (name + permissions), update, delete, get_permissions (list all available permission codes that can be assigned).',
+    'Manage Takaro roles and permissions. Actions: list, get (by ID), create (name + permissions), update, delete, get_permissions (list all available permission codes), assign_to_player (assign a role to a player — requires roleId + playerId; optional gameServerId scopes the role to a server), remove_from_player (revoke a role from a player — requires roleId + playerId; optional gameServerId), assign_to_user (assign a role to a Takaro user — requires roleId + userId), remove_from_user (revoke a role from a Takaro user — requires roleId + userId).',
     {
-      action: z.enum(['list', 'get', 'create', 'update', 'delete', 'get_permissions']),
-      roleId: z.string().optional().describe('Role ID (get, update, delete)'),
+      action: z.enum(['list', 'get', 'create', 'update', 'delete', 'get_permissions', 'assign_to_player', 'remove_from_player', 'assign_to_user', 'remove_from_user']),
+      roleId: z.string().optional().describe('Role ID (get, update, delete, assign_to_player, remove_from_player, assign_to_user, remove_from_user)'),
       name: z.string().optional().describe('Role name (create, update)'),
       permissions: z.array(z.object({
         permissionId: z.string(),
         count: z.number().optional(),
       })).optional().describe('Permission list for create/update'),
       limit: z.number().optional().describe('Max results (list, default 50)'),
+      playerId: z.string().optional().describe('Player ID (assign_to_player, remove_from_player)'),
+      userId: z.string().optional().describe('Takaro user ID (assign_to_user, remove_from_user)'),
+      gameServerId: z.string().optional().describe('Game server ID — scopes the role assignment to a specific server (assign_to_player, remove_from_player)'),
+      expiresAt: z.string().optional().describe('ISO 8601 expiry datetime for the role assignment (assign_to_player, assign_to_user)'),
     },
-    async ({ action, roleId, name, permissions, limit = 50 }) => {
+    async ({ action, roleId, name, permissions, limit = 50, playerId, userId, gameServerId, expiresAt }) => {
       try {
         const client = await getClient();
         switch (action) {
@@ -150,6 +154,33 @@ export function registerModuleComponentTools(server: McpServer): void {
           case 'get_permissions': {
             const result = await client.role.roleControllerGetPermissions();
             return { content: [{ type: 'text' as const, text: JSON.stringify(result.data.data, null, 2) }] };
+          }
+          case 'assign_to_player': {
+            if (!playerId || !roleId) return { content: [{ type: 'text' as const, text: JSON.stringify({ error: true, code: 'MISSING_PARAMS', message: 'playerId and roleId are required' }) }] };
+            await client.player.playerControllerAssignRole(playerId, roleId, {
+              ...(gameServerId ? { gameServerId } : {}),
+              ...(expiresAt ? { expiresAt } : {}),
+            });
+            return { content: [{ type: 'text' as const, text: JSON.stringify({ ok: true, action: 'assign_to_player', playerId, roleId, gameServerId }) }] };
+          }
+          case 'remove_from_player': {
+            if (!playerId || !roleId) return { content: [{ type: 'text' as const, text: JSON.stringify({ error: true, code: 'MISSING_PARAMS', message: 'playerId and roleId are required' }) }] };
+            await client.player.playerControllerRemoveRole(playerId, roleId, {
+              ...(gameServerId ? { gameServerId } : {}),
+            });
+            return { content: [{ type: 'text' as const, text: JSON.stringify({ ok: true, action: 'remove_from_player', playerId, roleId, gameServerId }) }] };
+          }
+          case 'assign_to_user': {
+            if (!userId || !roleId) return { content: [{ type: 'text' as const, text: JSON.stringify({ error: true, code: 'MISSING_PARAMS', message: 'userId and roleId are required' }) }] };
+            await client.user.userControllerAssignRole(userId, roleId, {
+              ...(expiresAt ? { expiresAt } : {}),
+            });
+            return { content: [{ type: 'text' as const, text: JSON.stringify({ ok: true, action: 'assign_to_user', userId, roleId }) }] };
+          }
+          case 'remove_from_user': {
+            if (!userId || !roleId) return { content: [{ type: 'text' as const, text: JSON.stringify({ error: true, code: 'MISSING_PARAMS', message: 'userId and roleId are required' }) }] };
+            await client.user.userControllerRemoveRole(userId, roleId);
+            return { content: [{ type: 'text' as const, text: JSON.stringify({ ok: true, action: 'remove_from_user', userId, roleId }) }] };
           }
         }
       } catch (err) {

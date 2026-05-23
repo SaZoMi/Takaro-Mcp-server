@@ -82,12 +82,16 @@ Merge all component fragments (from subagents or your own build) into one object
 ### STEP 5 — PUSH
 Call `push_module`. Record the returned `moduleId` and `latestVersionId`.
 
-### STEP 6 — INSTALL & TEST
+### STEP 6 — INSTALL, ROLE SETUP & TEST
 1. `install_module(moduleId, latestVersionId, gameServerId:"7a494b4b-647d-481d-89d1-beb7e6295669")`
 2. `bot_action(action:"create", botName:"eval-bot")`
 3. `list_players(gameServerId:"7a494b4b-647d-481d-89d1-beb7e6295669", onlineOnly:true)` → find bot's `playerId`. Retry once after ~5s if not visible.
-4. For each command: `get_command_prefix` → `trigger_command` → `poll_events(eventName:"command-executed")` → confirm `success=true`.
-5. For cronjob-only or hook-only modules: installation success is sufficient.
+4. Create a role for this module and assign it to the bot:
+   - `manage_roles(action:"get_permissions")` → filter for permissions whose name starts with the module name (case-insensitive).
+   - `manage_roles(action:"create", name:"{moduleName}-eval-role", permissions:[{ permissionId }...])` → record `roleId`.
+   - `manage_roles(action:"assign_to_player", roleId, playerId, gameServerId:"7a494b4b-647d-481d-89d1-beb7e6295669")` → gives the eval-bot all module permissions so commands are not blocked by ACL.
+5. For each command: `get_command_prefix` → `trigger_command` → `poll_events(eventName:"command-executed")` → confirm `success=true`.
+6. For cronjob-only or hook-only modules: installation success is sufficient.
 
 ### STEP 7 — FIX LOOP (max 3 attempts)
 A test fails when poll_events returns success=false, times out, or trigger_command itself errors.
@@ -104,7 +108,10 @@ Fix procedure:
 Do NOT proceed to cleanup while fix attempts remain and the error is in your module code.
 
 ### STEP 8 — CLEANUP (always run, even on failure)
+Run all four in order (skip role steps if STEP 6 role creation was never reached):
 ```
+manage_roles(action:"remove_from_player", roleId, playerId, gameServerId:"7a494b4b-647d-481d-89d1-beb7e6295669")
+manage_roles(action:"delete", roleId)
 uninstall_module(moduleId, gameServerId:"7a494b4b-647d-481d-89d1-beb7e6295669")
 bot_action(action:"delete", botName:"eval-bot")
 ```

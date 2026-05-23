@@ -165,7 +165,8 @@ export function registerTestingTools(server: McpServer): void {
     },
     async ({ action, botName, message }) => {
       const botPort = process.env['BOT_PORT'] ?? '3101';
-      const baseUrl = `http://localhost:${botPort}`;
+      const botHost = process.env['BOT_HOST'] ?? 'host.docker.internal';
+      const baseUrl = `http://${botHost}:${botPort}`;
       try {
         let resp: Response;
         switch (action) {
@@ -185,7 +186,7 @@ export function registerTestingTools(server: McpServer): void {
             });
             break;
           case 'status':
-            resp = await fetch(`${baseUrl}/bots/${encodeURIComponent(botName)}`);
+            resp = await fetch(`${baseUrl}/status`);
             break;
           case 'delete':
             resp = await fetch(`${baseUrl}/bots/${encodeURIComponent(botName)}`, { method: 'DELETE' });
@@ -196,7 +197,9 @@ export function registerTestingTools(server: McpServer): void {
         try { body = JSON.parse(text); } catch { body = text; }
         return { content: [{ type: 'text' as const, text: JSON.stringify({ status: resp.status, ok: resp.ok, body }) }] };
       } catch (err) {
-        return { content: [{ type: 'text' as const, text: JSON.stringify({ error: true, code: 'BOT_ACTION_ERROR', message: String(err), hint: `Is the bot service running? Check: docker compose up bot in ai-module-writer. Port: ${botPort}` }) }] };
+        const cause = (err as NodeJS.ErrnoException & { cause?: unknown }).cause;
+        const causeCode = (cause as NodeJS.ErrnoException)?.code;
+        return { content: [{ type: 'text' as const, text: JSON.stringify({ error: true, code: 'BOT_ACTION_ERROR', message: String(err), causeCode, baseUrl, hint: `Is the bot service running? Check: docker compose up bot in ai-module-writer. Port: ${botPort}` }) }] };
       }
     },
   );
