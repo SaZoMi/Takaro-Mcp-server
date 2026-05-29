@@ -14,7 +14,7 @@ Execute every step below without asking for clarification unless the spec is gen
 ## Workflow
 
 ### STEP 0 — KNOWN ISSUES
-Read `takaro://known-issues/{moduleName}` before starting.
+Read `takaro://known-issues/known-issues.json` before starting.
 If it lists known errors for this prompt, avoid repeating them.
 
 ### STEP 1 — ANALYSE THE SPEC
@@ -70,7 +70,7 @@ Merge all component fragments (from subagents or your own build) into one object
 {
   "name": "{moduleName}",
   "description": "...",
-  "configSchema": { },
+  "config": { },
   "permissions": [ ],
   "commands":  { },
   "hooks":     { },
@@ -78,6 +78,15 @@ Merge all component fragments (from subagents or your own build) into one object
   "functions": { }
 }
 ```
+
+> ⚠️ **module.json field names** — two common mistakes that cause a 400 on `push_module`:
+> - The config schema key is **`config`**, NOT `configSchema`.
+> - Each permission object uses **`permission`** (not `permissionKey`) and **`canHaveCount`** (not `count`). The field `canBeGrantedToPlayers` does not exist — omit it.
+>
+> Correct permission shape:
+> ```json
+> { "permission": "MY_PERM_KEY", "friendlyName": "...", "description": "...", "canHaveCount": false }
+> ```
 
 ### STEP 5 — PUSH
 Call `push_module`. Record the returned `moduleId` and `latestVersionId`.
@@ -89,9 +98,9 @@ Call `push_module`. Record the returned `moduleId` and `latestVersionId`.
 4. Create a role for this module and assign it to the bot:
    - `manage_roles(action:"get_permissions")` → filter for permissions whose name starts with the module name (case-insensitive).
    - `manage_roles(action:"create", name:"{moduleName}-eval-role", permissions:[{ permissionId }...])` → record `roleId`.
+     > ⚠️ Role names must be **≤ 20 characters**. If the generated name is too long, shorten it (e.g. use an abbreviation or drop the `-eval-role` suffix).
    - `manage_roles(action:"assign_to_player", roleId, playerId, gameServerId:"7a494b4b-647d-481d-89d1-beb7e6295669")` → gives the eval-bot all module permissions so commands are not blocked by ACL.
 5. For each command: `get_command_prefix` → `trigger_command` → `poll_events(eventName:"command-executed")` → confirm `success=true`.
-6. For cronjob-only or hook-only modules: installation success is sufficient.
 
 ### STEP 7 — FIX LOOP (max 3 attempts)
 A test fails when poll_events returns success=false, times out, or trigger_command itself errors.
@@ -100,6 +109,12 @@ You MUST attempt a fix unless: you have already made 3 attempts, OR `get_failed_
 
 Fix procedure:
 1. `get_failed_events` — read the full error to identify root cause.
+   If the error message is unclear or truncated, use the **Grafana MCP** for deeper diagnosis before touching the code:
+   - `list_datasources(type:"loki")` → get the Loki datasource UID.
+   - `query_loki_logs(datasourceUid, logql:'{compose_service="api"} |= "<moduleNameOrError>"', startRfc3339:"<install time>")` → full server-side error and stack trace.
+   - `query_loki_logs(datasourceUid, logql:'{compose_service="worker"} |= "<moduleId>"', startRfc3339:"<install time>")` → worker-side execution errors.
+
+   The structured JSON in the log lines contains the exact validation constraint, property name, and expected values that caused the 400/500.
 2. `uninstall_module(moduleId, gameServerId:"7a494b4b-647d-481d-89d1-beb7e6295669")`
 3. Fix the cause (syntax, wrong API call, bad argument schema, wrong command name, missing await) with `write_module_file`. Use `write_module_json` if schema changed.
 4. `push_module` → new `latestVersionId`.
@@ -162,4 +177,4 @@ Read these on demand — they are not injected automatically:
 - `takaro://bot-api` — bot HTTP service API (create, chat, status, delete)
 - `takaro://reference-modules` — list of working reference modules to learn from
 - `takaro://reference-modules/{name}` — full source of a reference module
-- `takaro://known-issues/{promptName}` — known failure patterns for a prompt
+- `takaro://known-issues/known-issues.json` — known failure patterns for a prompt

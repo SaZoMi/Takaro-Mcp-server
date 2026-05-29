@@ -1,0 +1,44 @@
+{
+  "issues": [
+    {
+      "prompt": "global",
+      "errorMessage": "AxiosError: Request failed with status code 400",
+      "toolName": "push_module",
+      "description": "module.json must use the key `config` (not `configSchema`) for the config schema field. Permission objects must use `permission` (not `permissionKey`), `canHaveCount` (not `count`), and must NOT include `canBeGrantedToPlayers`. Using wrong field names causes a 400 ValidationError on moduleControllerImport. Confirmed via module-to-json.ts: it reads `mod.config`, and ModulePermission interface uses `permission`/`canHaveCount`.",
+      "occurrences": 2,
+      "lastSeen": "2026-05-27T22:54:00Z"
+    },
+    {
+      "prompt": "global",
+      "errorMessage": "name must be shorter than or equal to 20 characters",
+      "toolName": "manage_roles (create)",
+      "description": "Takaro role names have a hard 20-character limit enforced server-side. Full names like '{ModuleName}-eval-role' often exceed this. Use short abbreviations instead (e.g. 'bi-eval' for BannedItems). The limit is validated by the API and returns a 400 ValidationError.",
+      "occurrences": 4,
+      "lastSeen": "2026-05-27T22:54:55Z"
+    },
+    {
+      "prompt": "global",
+      "errorMessage": "File content exceeds maximum allowed tokens (25000). Use offset and limit parameters to read specific portions of the file.",
+      "toolName": "Read",
+      "description": "Reading large reference module files in a single call exceeds the 25000-token limit. Use offset+limit to read specific sections, or use Grep to search for specific content instead of reading the whole file.",
+      "occurrences": 2,
+      "lastSeen": "2026-05-12T02:44:49Z"
+    },
+    {
+      "prompt": "BannedItems",
+      "errorMessage": "each value in extend must be one of the following values: ",
+      "toolName": "playerOnGameServerControllerSearch",
+      "description": "The `extend` parameter on playerOnGameServerControllerSearch does not support 'inventory' (or any value — the enum is empty). Passing extend: ['inventory'] causes a 400 ValidationError. Instead, fetch inventory per-player via playerOnGameServerControllerGetOne(gameServerId, playerId) and read fullPog.inventory from that response.",
+      "occurrences": 2,
+      "lastSeen": "2026-05-27T17:50:03Z"
+    }
+    ,{
+      "prompt": "global",
+      "errorMessage": "Missing argument (lib:commandParser warn) — command-executed event never fires",
+      "toolName": "trigger_command / poll_events",
+      "description": "Command arguments with `defaultValue: \"\"` (empty string) are treated as required by Takaro's commandParser and cause a silent 'Missing argument' warning — no command-executed event is emitted at all. Use a non-empty string as the default value (e.g. `\"list\"`, `\"all\"`, `\"none\"`) and branch on that sentinel in your JS code to detect the 'no argument provided' case.",
+      "occurrences": 1,
+      "lastSeen": "2026-05-28T20:50:00Z"
+    }
+  ]
+}

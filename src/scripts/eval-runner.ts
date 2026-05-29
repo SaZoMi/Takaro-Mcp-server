@@ -127,6 +127,32 @@ function parseArgs(): { models: string[]; prompts: string[] | 'all'; runName: st
   return { models, prompts, runName, orchestrator };
 }
 
+// ─── Eval-hint registration ───────────────────────────────────────────────
+
+/**
+ * Register a Langfuse session ID with the MCP server before spawning Claude.
+ * The server will assign this ID to the next new MCP session it creates,
+ * linking the eval-runner's token-usage trace and the server's tool-call
+ * trace under the same Langfuse session.
+ *
+ * Best-effort — a failure here does not block the eval run; the session will
+ * simply use the random mcp-session-id UUID as its Langfuse session ID.
+ */
+async function registerEvalHint(langfuseSessionId: string, model: string, promptName: string, moduleName: string): Promise<void> {
+  try {
+    const res = await fetch(`http://localhost:${PORT}/eval-hint`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ langfuseSessionId, model, promptName, moduleName }),
+    });
+    if (!res.ok) {
+      console.warn(`  eval-hint: server returned ${res.status}`);
+    }
+  } catch (err) {
+    console.warn(`  eval-hint: registration failed (${err}) — traces will be unlinked`);
+  }
+}
+
 // ─── MCP helpers ──────────────────────────────────────────────────────────
 
 interface McpPrompt { name: string; description?: string }
@@ -292,8 +318,8 @@ async function postToLangfuse(opts: {
 
   // Root trace — sessionId groups all models for the same prompt+run in one session
   const trace = lf.trace({
-    name: `eval:${promptName}`,
-    sessionId: `${runName}:${promptName}`,
+    name: `eval:${promptName}:${modelShort(model)}`,
+    sessionId: moduleName,
     input: { promptName, model },
     output: { success: scores.success === 1, subtype: run.finalResult?.subtype ?? 'unknown' },
     metadata: {
@@ -586,6 +612,12 @@ async function main(): Promise<void> {
       const moduleName = makeModuleName(prompt.name, model, runTs);
       console.log(`[${completed}/${total}] ${model} × ${prompt.name}`);
       console.log(`  module: ${moduleName}`);
+
+      // Register hint BEFORE spawning Claude so the MCP server can link the
+      // new session to this Langfuse session ID. The eval-runner loop is
+      // sequential, so only one hint is ever pending at a time.
+      const langfuseSessionId = moduleName;
+      await registerEvalHint(langfuseSessionId, modelShort(model), prompt.name, moduleName);
 
       let rawOutput = '';
       let parsedRun: import('../utils/stream-parser.js').RunResult | null = null;
